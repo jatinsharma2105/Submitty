@@ -1057,14 +1057,45 @@ SQL;
         }
         $params[] = $user->getId();
 
-        // User preferred name tracking: Master DB cannot tell who is logged
-        // into Submitty, so the AUTH token and $logged_in var embedded as a SQL
-        // comment will be noted in Postgresql's logs as who has issued a change
-        // in user's preferred name.
-        $logged_in = $this->core->getUser()->getId();
+        $should_update_master_user = !empty($user->getPassword());
+        if (!$should_update_master_user) {
+            $this->submitty_db->query(
+                "
+SELECT
+  user_numeric_id, user_pronouns, display_pronouns, user_givenname, user_preferred_givenname,
+  user_familyname, user_preferred_familyname, user_last_initial_format, display_name_order,
+  user_email, user_email_secondary, user_email_secondary_notify, user_updated, instructor_updated
+FROM users
+WHERE user_id=?",
+                [$user->getId()]
+            );
+            $existing = $this->submitty_db->row();
+            $should_update_master_user = empty($existing)
+                || (string) ($existing['user_numeric_id'] ?? '') !== (string) ($user->getNumericId() ?? '')
+                || (string) ($existing['user_pronouns'] ?? '') !== (string) $user->getPronouns()
+                || (string) ($existing['display_pronouns'] ?? '') !== (string) $user->getDisplayPronouns()
+                || (string) ($existing['user_givenname'] ?? '') !== (string) $user->getLegalGivenName()
+                || (string) ($existing['user_preferred_givenname'] ?? '') !== (string) ($user->getPreferredGivenName() ?? '')
+                || (string) ($existing['user_familyname'] ?? '') !== (string) $user->getLegalFamilyName()
+                || (string) ($existing['user_preferred_familyname'] ?? '') !== (string) ($user->getPreferredFamilyName() ?? '')
+                || (int) $existing['user_last_initial_format'] !== $user->getLastInitialFormat()
+                || (string) $existing['display_name_order'] !== (string) $user->getDisplayNameOrder()
+                || (string) ($existing['user_email'] ?? '') !== (string) $user->getEmail()
+                || (string) ($existing['user_email_secondary'] ?? '') !== (string) $user->getSecondaryEmail()
+                || (bool) $existing['user_email_secondary_notify'] !== $user->getEmailBoth()
+                || (bool) $existing['user_updated'] !== $user->isUserUpdated()
+                || (bool) $existing['instructor_updated'] !== $user->isInstructorUpdated();
+        }
 
-        $this->submitty_db->query(
-            "
+        if ($should_update_master_user) {
+            // User preferred name tracking: Master DB cannot tell who is logged
+            // into Submitty, so the AUTH token and $logged_in var embedded as a SQL
+            // comment will be noted in Postgresql's logs as who has issued a change
+            // in user's preferred name.
+            $logged_in = $this->core->getUser()->getId();
+
+            $this->submitty_db->query(
+                "
 UPDATE users
 SET
   user_numeric_id=?, user_pronouns=?, display_pronouns=?, user_givenname=?, user_preferred_givenname=?,
@@ -1072,8 +1103,9 @@ SET
   user_email=?, user_email_secondary=?, user_email_secondary_notify=?,
   user_updated=?, instructor_updated=?{$extra}
 WHERE user_id=? /* AUTH: \"{$logged_in}\" */",
-            $params
-        );
+                $params
+            );
+        }
 
         if (!empty($semester) && !empty($course)) {
             $params = [$user->getGroup(), $user->getRegistrationSection(),

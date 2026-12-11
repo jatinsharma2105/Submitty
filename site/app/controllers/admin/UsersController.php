@@ -361,28 +361,37 @@ class UsersController extends AbstractController {
             $user->setId(trim($_POST['user_id']));
         }
 
-        $user->setNumericId(trim($_POST['user_numeric_id']));
+        $can_edit_global_fields = $_POST['edit_user'] != "true"
+            || $this->core->getUser()->isSuperUser()
+            || ($user->getGroup() === User::GROUP_STUDENT && !$user->isSuperUser());
 
-        $user->setLegalGivenName(trim($_POST['user_givenname']));
-        if (isset($_POST['user_preferred_givenname']) && trim($_POST['user_preferred_givenname']) !== "") {
-            $user->setPreferredGivenName(trim($_POST['user_preferred_givenname']));
-        }
+        if ($can_edit_global_fields) {
+            $user->setNumericId(trim($_POST['user_numeric_id']));
 
-        $user->setLegalFamilyName(trim($_POST['user_familyname']));
-        if (isset($_POST['user_preferred_familyname']) && trim($_POST['user_preferred_familyname']) !== "") {
-            $user->setPreferredFamilyName(trim($_POST['user_preferred_familyname']));
-        }
+            $user->setLegalGivenName(trim($_POST['user_givenname']));
+            if (isset($_POST['user_preferred_givenname']) && trim($_POST['user_preferred_givenname']) !== "") {
+                $user->setPreferredGivenName(trim($_POST['user_preferred_givenname']));
+            }
 
-        $user->setPronouns(trim($_POST['user_pronouns']));
+            $user->setLegalFamilyName(trim($_POST['user_familyname']));
+            if (isset($_POST['user_preferred_familyname']) && trim($_POST['user_preferred_familyname']) !== "") {
+                $user->setPreferredFamilyName(trim($_POST['user_preferred_familyname']));
+            }
 
-        $user->setDisplayPronouns($_POST['display_pronouns']);
+            $user->setPronouns(trim($_POST['user_pronouns']));
 
-        $user->setEmail(trim($_POST['user_email']));
+            $user->setDisplayPronouns($_POST['display_pronouns']);
 
-        $user->setSecondaryEmail(trim($_POST['user_email_secondary']));
+            $user->setEmail(trim($_POST['user_email']));
 
-        if (!empty($_POST['user_password'])) {
-            $user->setPassword($_POST['user_password']);
+            $user->setSecondaryEmail(trim($_POST['user_email_secondary']));
+
+            if (!empty($_POST['user_password'])) {
+                $user->setPassword($_POST['user_password']);
+            }
+
+            //Instructor updated flag tells auto feed to not clobber some of the users data.
+            $user->setInstructorUpdated(true);
         }
 
         if ($_POST['registered_section'] === "null") {
@@ -405,8 +414,6 @@ class UsersController extends AbstractController {
 
         $user->setGroup(intval($_POST['user_group']));
         $user->setRegistrationType(intval($_POST['user_group']) == 4 ? $_POST['registration_type'] : 'staff');
-        //Instructor updated flag tells auto feed to not clobber some of the users data.
-        $user->setInstructorUpdated(true);
         $user->setManualRegistration(isset($_POST['manual_registration']));
         if (isset($_POST['grading_registration_section'])) {
             $user->setGradingRegistrationSections($_POST['grading_registration_section']);
